@@ -18,6 +18,9 @@ import os
 from algorithms.llm import DATASET_NAMES, MAPPED_LLMS
 
 from transformers import logging as transformers_logging
+from dotenv import load_dotenv
+
+load_dotenv()
 
 # Isso remove os avisos de carregamento, deixando o console mais limpo
 transformers_logging.set_verbosity_error()
@@ -200,7 +203,7 @@ def pipeline_benchmark_imputation(
 
 if __name__ == "__main__":
 
-    diretorio = "./data"
+    diretorio = os.getenv("PATH_DATASETS")
     datasets = MyPipeline.carrega_datasets(diretorio)
 
     pipeline = BenchmarkPipeline(datasets)
@@ -208,9 +211,9 @@ if __name__ == "__main__":
 
     mecanismo = "MNAR"
     
-    #pipeline_benchmark_imputation("knn", mecanismo, tabela_resultados)
-    #pipeline_benchmark_imputation("missForest", mecanismo, tabela_resultados)
+    pipeline_benchmark_imputation("knn", mecanismo, tabela_resultados)
+    pipeline_benchmark_imputation("missForest", mecanismo, tabela_resultados)
     #pipeline_benchmark_imputation("mice", mecanismo, tabela_resultados)
     #pipeline_benchmark_imputation("gain", mecanismo, tabela_resultados)
-    pipeline_benchmark_imputation("ragGemini", mecanismo, tabela_resultados)
+    #pipeline_benchmark_imputation("ragGemini", mecanismo, tabela_resultados)
     

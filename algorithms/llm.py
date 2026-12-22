@@ -161,8 +161,6 @@ def llm_impute(
                 client = OpenAI(
                     api_key=os.getenv("API_KEY_GPT"),
                 )
-            case "claude":
-                client = anthropic.Anthropic(api_key=os.getenv("API_KEY_CLAUDE"))
 
         output = X_teste_norm_md.copy()
 

@@ -17,7 +17,7 @@ class BenchmarkPipeline:
         self.hepatitis = self.pre_processing_hepatitis()
         self.mathernal_risk = self.pre_processing_mathernal_rick()
         self.chronic = self.pre_processing_chronic()
-        self.stalog = self.pre_processing_stalog_heart()
+        #self.stalog = self.pre_processing_stalog_heart()
         # ---------- Novos --------------------------
         self.covid = self.pre_processing_covid()
         self.stroke = self.pre_processing_stroke()

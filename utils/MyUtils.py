@@ -167,7 +167,7 @@ class MyPipeline:
                     datasets_carregados[nome] = dados
 
                 elif extensao == ".train" or extensao == ".dat":
-                    dados = pd.read_csv(caminho_completo, delim_whitespace=True)
+                    dados = pd.read_csv(caminho_completo)
                     datasets_carregados[nome] = dados
 
                 elif extensao == ".test":
