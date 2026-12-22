@@ -205,7 +205,7 @@ if __name__ == "__main__":
     datasets = MyPipeline.carrega_datasets(diretorio)
 
     pipeline = BenchmarkPipeline(datasets)
-    tabela_resultados = pipeline.cria_tabela_sintetico()
+    tabela_resultados = pipeline.cria_tabela()
 
     mecanismo = "MAR"
     
