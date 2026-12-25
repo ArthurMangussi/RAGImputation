@@ -211,9 +211,10 @@ if __name__ == "__main__":
 
     mecanismo = "MNAR"
     
-    pipeline_benchmark_imputation("knn", mecanismo, tabela_resultados)
-    pipeline_benchmark_imputation("missForest", mecanismo, tabela_resultados)
-    #pipeline_benchmark_imputation("mice", mecanismo, tabela_resultados)
-    #pipeline_benchmark_imputation("gain", mecanismo, tabela_resultados)
+    # pipeline_benchmark_imputation("knn", mecanismo, tabela_resultados)
+    # pipeline_benchmark_imputation("missForest", mecanismo, tabela_resultados)
+    # pipeline_benchmark_imputation("mice", mecanismo, tabela_resultados)
+    # pipeline_benchmark_imputation("gain", mecanismo, tabela_resultados)
+    pipeline_benchmark_imputation("miplmRAG", mecanismo, tabela_resultados)
     #pipeline_benchmark_imputation("ragGemini", mecanismo, tabela_resultados)
     

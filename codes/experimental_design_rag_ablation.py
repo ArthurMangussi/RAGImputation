@@ -12,7 +12,8 @@ Ablation do RAGImputer.
 
 Protocolo (igual para todas as variantes, para que só o componente ablado mude):
   1. K folds estratificados por linha (KFold, seed fixa).
-  2. MinMax ajustado no treino do fold e aplicado no teste.
+  2. Escala (StandardScaler, como no paper, ou MinMax) ajustada no treino e aplicada no teste.
+     --train-missing gera faltantes também no treino (Seção 4.5 do paper).
   3. Faltantes gerados UMA vez por fold no teste (mesma máscara para todas as variantes).
   4. Opcional: subamostra fixa de linhas do teste (--max-rows) para controlar custo de API.
   5. Cada variante: fit(treino) -> transform(teste com NaN).
@@ -24,7 +25,7 @@ Protocolo (igual para todas as variantes, para que só o componente ablado mude)
 Uso:
   python utils/experimental_design_rag_ablation.py --csv data/pima.csv --target Outcome \\
          --dataset-name "Pima Indians Diabetes" --llm-api gemini --model gemini-3-flash-preview \\
-         --groups p1 controle grafo --mech mcar --rate 20 --folds 5 --max-rows 100
+         --groups paper_main paper_componentes --mech mnar --rate 20 --folds 5 --train-missing
 
   python utils/experimental_design_rag_ablation.py --mock     # teste offline, sem API
 """
@@ -40,7 +41,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import wilcoxon
 from sklearn.model_selection import KFold
-from sklearn.preprocessing import MinMaxScaler
+from sklearn.preprocessing import MinMaxScaler, StandardScaler
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from algorithms.rag_ablation import AblationRAGImputer, FULL_METHOD, GROUPS  # noqa: E402
@@ -127,7 +128,15 @@ def evaluate(X_imp, X_true, M, bin_cols):
     if bin_cols:
         b = np.zeros_like(M)
         b[:, bin_cols] = M[:, bin_cols]
-        res["ACC_bin"] = float((np.round(np.clip(X_imp[b], 0, 1)) == X_true[b]).mean()) if b.any() else np.nan
+        # binárias: arredonda para o valor observado mais próximo da coluna
+        hits = []
+        for j in bin_cols:
+            rows = M[:, j]
+            if rows.any():
+                lv = np.unique(X_true[:, j])
+                pred = lv[np.abs(X_imp[rows, j][:, None] - lv[None, :]).argmin(axis=1)]
+                hits.extend(pred == X_true[rows, j])
+        res["ACC_bin"] = float(np.mean(hits)) if hits else np.nan
     row_err = np.where(num, err, np.nan)
     with np.errstate(invalid="ignore"):
         row_mae = np.nanmean(row_err, axis=1)
@@ -149,7 +158,8 @@ def holm(pvals: dict[str, float]) -> dict[str, float]:
 def run_ablation(X: pd.DataFrame, variants: dict, *, dataset_name: str, llm_api: str, model: str,
                  mech: str, rate: float, folds: int, max_rows: int | None, seed: int,
                  n_neighbors: int, batch_size: int, cache_path: str | None, llm_fn=None,
-                 repeats: int = 1, out_dir: str = "results_ablation"):
+                 repeats: int = 1, out_dir: str = "results_ablation", train_missing: bool = False,
+                 scaler: str = "standard"):
     os.makedirs(out_dir, exist_ok=True)
     cols = list(X.columns)
     bin_cols = [j for j, c in enumerate(cols) if X[c].dropna().nunique() <= 2]
@@ -157,9 +167,12 @@ def run_ablation(X: pd.DataFrame, variants: dict, *, dataset_name: str, llm_api:
 
     kf = KFold(n_splits=folds, shuffle=True, random_state=seed)
     for f, (tr, te) in enumerate(kf.split(X)):
-        scaler = MinMaxScaler().fit(X.iloc[tr])
-        x_tr = pd.DataFrame(scaler.transform(X.iloc[tr]), columns=cols)
-        x_te = scaler.transform(X.iloc[te])
+        sc = (StandardScaler() if scaler == "standard" else MinMaxScaler()).fit(X.iloc[tr])
+        x_tr = pd.DataFrame(sc.transform(X.iloc[tr]), columns=cols)
+        x_te = sc.transform(X.iloc[te])
+        if train_missing:   # como no paper (Seção 4.5): faltantes também no treino
+            M_tr = make_missing(x_tr.to_numpy(), mech, rate, seed + 1000 + f)
+            x_tr = x_tr.mask(M_tr)
         M = make_missing(x_te, mech, rate, seed + f)
         keep = np.where(M.any(axis=1))[0]
         if max_rows and len(keep) > max_rows:
@@ -217,6 +230,9 @@ def summarize(folds_df: pd.DataFrame, rows_df: pd.DataFrame, order: list[str]) -
 
     if "LLM" in agg.index:
         agg["dMAE_vs_LLM_%"] = 100 * (agg["MAE_mean"] - agg.loc["LLM", "MAE_mean"]) / agg.loc["LLM", "MAE_mean"]
+    if FULL_METHOD in agg.index:
+        ref = agg.loc[FULL_METHOD, "MAE_mean"]
+        agg[f"dMAE_vs_{FULL_METHOD}_%"] = 100 * (agg["MAE_mean"] - ref) / ref
 
     # Wilcoxon pareado por linha (média sobre repetições), método completo vs cada variante
     pvals, med = {}, {}
@@ -243,18 +259,20 @@ def main():
     ap.add_argument("--dataset-name", default="Diabetes")
     ap.add_argument("--llm-api", default="gemini")
     ap.add_argument("--model", default="gemini-3-flash-preview")
-    ap.add_argument("--groups", nargs="+", default=["p1", "controle"], choices=list(GROUPS))
+    ap.add_argument("--groups", nargs="+", default=["paper_main"], choices=list(GROUPS))
     ap.add_argument("--mech", default="mcar", choices=["mcar", "mar", "mnar"])
     ap.add_argument("--rate", type=float, default=20)
     ap.add_argument("--folds", type=int, default=5)
     ap.add_argument("--max-rows", type=int, default=100)
-    ap.add_argument("--k", type=int, default=5)
+    ap.add_argument("--k", type=int, default=10, help="vizinhos (o paper usa 10)")
     ap.add_argument("--batch-size", type=int, default=1)
     ap.add_argument("--repeats", type=int, default=1, help="repetições das variantes com LLM")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--cache", default="results_ablation/llm_cache.jsonl")
     ap.add_argument("--out", default="results_ablation")
     ap.add_argument("--mock", action="store_true", help="LLM simulado, sem API (teste)")
+    ap.add_argument("--train-missing", action="store_true", help="faltantes também no treino")
+    ap.add_argument("--scaler", default="standard", choices=["standard", "minmax"])
     a = ap.parse_args()
 
     if a.csv:
@@ -269,15 +287,16 @@ def main():
     variants = {}
     for g in a.groups:
         variants.update(GROUPS[g])
-    if FULL_METHOD not in variants:
-        variants[FULL_METHOD] = GROUPS["p1"][FULL_METHOD]
+    if FULL_METHOD not in variants:          # garante a referência dos testes
+        variants[FULL_METHOD] = GROUPS["paper_main"][FULL_METHOD]
 
     os.makedirs(a.out, exist_ok=True)
     _, _, summary = run_ablation(
         X, variants, dataset_name=a.dataset_name, llm_api=a.llm_api, model=a.model, mech=a.mech,
         rate=a.rate, folds=a.folds, max_rows=a.max_rows, seed=a.seed, n_neighbors=a.k,
         batch_size=a.batch_size, cache_path=None if a.mock else a.cache,
-        llm_fn=mock_llm if a.mock else None, repeats=a.repeats, out_dir=a.out)
+        llm_fn=mock_llm if a.mock else None, repeats=a.repeats, out_dir=a.out,
+        train_missing=a.train_missing, scaler=a.scaler)
     with pd.option_context("display.width", 200, "display.max_columns", 20, "display.precision", 4):
         print("\n", summary)
 

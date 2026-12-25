@@ -548,7 +548,7 @@ class BenchmarkPipeline:
             "mixed-variation-4",
                         
         ]
-        tabela_resultados["missing_rate"] = [5,10,20]
+        tabela_resultados["missing_rate"] = [10, 20, 50]
 
         return tabela_resultados
 
@@ -561,11 +561,11 @@ class BenchmarkPipeline:
             self.hepatitis,
             self.mathernal_risk,
             self.chronic,
-            self.stalog,
+            #self.stalog,
             self.student_port,
             self.german_credit,
-            #self.compass_4k,
-            #self.stroke,
+            self.compass_4k,
+            self.stroke,
             #self.compass_7k,
         ]
 
@@ -575,14 +575,14 @@ class BenchmarkPipeline:
             "hepatitis",
             "mathernal_risk",
             "chronic",
-            "stalog",
+            #"stalog",
             "student_port",
             "german-credit",
-            #"compass-4k",
-            #"stroke",
+            "compass-4k",
+            "stroke",
             #"compass-7k",
         ]
 
-        tabela_resultados["missing_rate"] = [5, 10, 20]
+        tabela_resultados["missing_rate"] = [10, 20, 50]
 
         return tabela_resultados
